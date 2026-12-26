@@ -28,6 +28,8 @@ import { AvatarGroup } from '@material-ui/lab';
 import Image from 'next/image';
 import API, { graphqlOperation } from '@aws-amplify/api';
 import { updateReview } from '../src/graphql/mutations';
+import { seerrApiClient } from '../src/client';
+import useSeerrAvailability from '../hooks/useSeerrAvailability';
 import UserAvatar from './UserAvatar';
 import StarButtons from './StarButtons';
 import ThirdPartyRating from './ThirdPartyRating';
@@ -38,6 +40,8 @@ import RtFreshIcon from '../resources/images/rt.svg';
 import RtRottenIcon from '../resources/images/rt-rotten.svg';
 import PlexIcon from '../resources/images/plex.svg';
 import { renderProviderLogo } from '../resources/data/providers';
+import CircularProgressButton from './CircularProgressButton';
+import { CloudDownloadOutlined as RequestShowIcon } from '@material-ui/icons';
 
 const avatarSize = 33;
 
@@ -297,13 +301,42 @@ const MobileTransition = forwardRef(function MobileTransition(props, ref) {
   return <Slide direction="up" ref={ref} {...props} />;
 });
 
+function getMovieDownloadEta(showType, downloadEta) {
+  return showType === ShowType.MOVIE ? downloadEta : null;
+}
+
+function getMovieCancelHandler(showType, requestPending, requestId, cancelRequest) {
+  if (showType === ShowType.MOVIE && requestPending && requestId) { return cancelRequest; }
+
+  return null;
+}
+
+function getRequestHoverIcon(showType, requestPending) {
+  if (showType === ShowType.TV && !requestPending) { return <RequestShowIcon />; }
+  if (showType === ShowType.MOVIE && !requestPending) { return <RequestShowIcon />; }
+
+  return null;
+}
+
 const ActionButtons = ({
   classes,
   mobile,
   watchlisted,
   userReview,
   onToggleFavorite,
-  onWatchlistChange
+  onWatchlistChange,
+  mediaAvailability,
+  availabilityLoading,
+  statusError,
+  requestPending,
+  statusColor,
+  requestStatusLabel,
+  show,
+  showFullPendingRing,
+  ringIndeterminate,
+  requestId,
+  cancelMediaRequest,
+  requestMedia
 }) => (
   <Box className={mobile ? classes.mobileActions : classes.toggleButtonsContainer}>
     <IconButton
@@ -319,6 +352,24 @@ const ActionButtons = ({
     >
       {watchlisted ? <WatchLaterIcon /> : <WatchLaterOutlineIcon />}
     </IconButton>
+    <CircularProgressButton
+      current={mediaAvailability.current}
+      total={mediaAvailability.total > 0 ? mediaAvailability.total : null}
+      onRequest={requestMedia}
+      disabled={requestPending}
+      loading={availabilityLoading}
+      statusError={statusError}
+      statusColor={statusColor}
+      statusLabel={requestStatusLabel}
+      showCount={show.type === ShowType.TV}
+      ringProgress={showFullPendingRing ? 100 : mediaAvailability.downloadProgress}
+      ringProgressIsPlaceholder={showFullPendingRing}
+      ringIndeterminate={ringIndeterminate}
+      downloadEta={getMovieDownloadEta(show.type, mediaAvailability.downloadEta)}
+      onCancel={getMovieCancelHandler(show.type, requestPending, requestId, cancelMediaRequest)}
+      hoverIcon={getRequestHoverIcon(show.type, requestPending)}
+      showAddOnHover={show.type !== ShowType.MOVIE}
+    />
   </Box>
 );
 
@@ -536,7 +587,32 @@ const ShowDetailsModal = ({
   const isMobile = useMediaQuery('(max-width:600px)');
   const [currUserRating, setCurrUserRating] = useState(userReview?.rating);
   const [isTooltipOpen, setIsTooltipOpen] = useState(false);
+  const {
+    availability: mediaAvailability,
+    loading: availabilityLoading,
+    statusError,
+    refresh: refreshMediaAvailability,
+    setRequestStatus,
+    requestPending,
+    showFullPendingRing,
+    ringIndeterminate,
+    requestId,
+    requestStatusLabel,
+    statusColor
+  } = useSeerrAvailability(show);
   const TypeIcon = ShowType.toTwoToneIcon(show.type);
+
+  const requestMedia = async () => {
+    const request = await seerrApiClient.requestMedia(show.type, show.tmdbId);
+    setRequestStatus(request.status);
+    await refreshMediaAvailability();
+  };
+
+  const cancelMediaRequest = async () => {
+    await seerrApiClient.cancelRequest(show.type, show.tmdbId, requestId);
+    setRequestStatus(null);
+    await refreshMediaAvailability();
+  };
 
   const toggleTooltip = () => {
     if (show.rating || currUserRating) { return; }
