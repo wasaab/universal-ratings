@@ -14,7 +14,7 @@
   "homepage": "https://github.com/wasaab/universal-ratings#readme",
   "scripts": {
     "dev": "run-p mock serve-dev",
-    "serve-dev": "next dev",
+    "serve-dev": "node --openssl-legacy-provider ./node_modules/next/dist/bin/next dev",
     "prod": "run-p mock serve-prod",
     "serve-prod": "wait-on http://localhost:20002 && run-s build start",
     "mock": "amplify mock api",

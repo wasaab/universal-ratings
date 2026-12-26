@@ -11,7 +11,7 @@ import { RatingTip } from '../src/model';
 
 const useStyles = makeStyles({
   star: {
-    color: 'rgb(255, 180, 0)'
+    color: '#ffb400'
   },
   outlinedStar: {
     opacity: 0.55
@@ -35,15 +35,15 @@ const useStyles = makeStyles({
 
 const StarButtons = ({ avgRating, userRating, maxRating, onClick, className }) => {
   const classes = useStyles();
-  const [displayedRating, setDisplayedRating] = useState(avgRating ?? userRating);
+  const [displayedRating, setDisplayedRating] = useState(avgRating || userRating);
   const [newlyRated, setNewlyRated] = useState(false);
   const [hovered, setHovered] = useState(false);
   const ratingTips = RatingTip.getTipsForRatingScale(maxRating);
 
   useEffect(() => {
-    if (avgRating === displayedRating) { return; }
+    if (hovered) { return; }
 
-    setDisplayedRating(avgRating);
+    setDisplayedRating(avgRating || userRating);
   }, [avgRating]);
 
   const buildStars = () => {
@@ -68,7 +68,11 @@ const StarButtons = ({ avgRating, userRating, maxRating, onClick, className }) =
   const handleRatingClick = (rating) => {
     onClick(rating, userRating);
 
-    if (rating === userRating) { return; }
+    if (rating === userRating) {
+      setDisplayedRating(avgRating || null);
+      setNewlyRated(false);
+      return;
+    }
 
     setNewlyRated(true);
   };
