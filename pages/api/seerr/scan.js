@@ -1,5 +1,5 @@
 const { triggerArrScan } = require('../../../overseerrRequester');
-const { verifyAccessToken } = require('../../../src/server/verifyAccessToken');
+const { getBearerAccessToken, verifyAccessToken } = require('../../../src/server/verifyAccessToken');
 const featureFlags = require('../../../src/util/featureFlags').default;
 
 export default async function handler(req, res) {
@@ -13,8 +13,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const authorization = req.headers.authorization ?? '';
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    const token = getBearerAccessToken(req);
     if (!token || !(await verifyAccessToken(token))) {
       return res.status(401).json({ error: 'Sign in to scan the media server.' });
     }

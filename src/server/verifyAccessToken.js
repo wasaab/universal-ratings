@@ -27,6 +27,18 @@ async function getJwks() {
 }
 
 /**
+ * Extracts a bearer access token from a Next.js request.
+ *
+ * @param {Object} req - the Next.js request
+ * @returns {string} the bearer token or an empty string
+ */
+function getBearerAccessToken(req) {
+  const authorization = req.headers.authorization ?? '';
+
+  return authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+}
+
+/**
  * Verifies a Cognito access token signature and its expected claims.
  *
  * @param {string} token - the Cognito JWT access token
@@ -65,4 +77,4 @@ async function verifyAccessToken(token) {
   }
 }
 
-module.exports = { verifyAccessToken };
+module.exports = { getBearerAccessToken, verifyAccessToken };

@@ -1,5 +1,5 @@
 const { cancelRequest, requestMedia } = require('../../../overseerrRequester');
-const { verifyAccessToken } = require('../../../src/server/verifyAccessToken');
+const { getBearerAccessToken, verifyAccessToken } = require('../../../src/server/verifyAccessToken');
 
 export default async function handler(req, res) {
   if (!['DELETE', 'POST'].includes(req.method)) {
@@ -8,8 +8,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const authorization = req.headers.authorization ?? '';
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    const token = getBearerAccessToken(req);
     if (!token || !(await verifyAccessToken(token))) {
       return res.status(401).json({ error: 'Sign in to manage media requests.' });
     }

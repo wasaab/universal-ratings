@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { alpha, Box, CircularProgress, IconButton, Typography } from '@material-ui/core';
 import { amber, common, green, red } from '@material-ui/core/colors';
 
@@ -11,9 +11,7 @@ import {
 
 function CancelRequestButton({ spinning, onCancel, downloadProgress, downloadEta }) {
   const [hovered, setHovered] = useState(false);
-  let cancelColor = alpha(common.white, 0.9);
-
-  if (downloadProgress !== null && typeof downloadProgress !== 'undefined') { cancelColor = alpha(common.white, 0.9); }
+  const cancelColor = alpha(common.white, 0.9);
 
   return (
     <IconButton
@@ -126,6 +124,23 @@ function getStatusRingColors({ loading, statusError, isComplete, unavailable, sh
   }
 
   return { ring: initialColor, track: alpha(common.white, 0.25) };
+}
+
+function getProgressState({ showCount, current, ringProgress, ringProgressIsPlaceholder, total }) {
+  const availabilityValue = total > 0 ? Math.round((current / total) * 100) : 0;
+  const isComplete = availabilityValue === 100
+    || (ringProgress >= 100 && !ringProgressIsPlaceholder);
+  let value = ringProgress;
+
+  if (ringProgress === null) {
+    value = current ? availabilityValue : -100;
+  }
+
+  return {
+    value,
+    isComplete,
+    color: getRingColor(showCount, current, ringProgress, ringProgressIsPlaceholder, total)
+  };
 }
 
 function RequestHoverButton({ spinning, hoverIcon, showAddOnHover, onRequest }) {
@@ -268,24 +283,13 @@ const CircularProgressButton = ({
   useEffect(() => {
     if (unavailable) { setHovered(false); }
   }, [unavailable]);
-  const progress = useMemo(() => {
-    const availabilityValue = total > 0 ? Math.round((current / total) * 100) : 0;
-    const isComplete = availabilityValue === 100
-      || (ringProgress >= 100 && !ringProgressIsPlaceholder);
-    let value = ringProgress;
-
-    if (ringProgress === null) {
-      value = current ? availabilityValue : -100;
-    }
-
-    const color = getRingColor(showCount, current, ringProgress, ringProgressIsPlaceholder, total);
-
-    return {
-      value,
-      isComplete,
-      color
-    };
-  }, [current, ringProgress, ringProgressIsPlaceholder, total]);
+  const progress = getProgressState({
+    showCount,
+    current,
+    ringProgress,
+    ringProgressIsPlaceholder,
+    total
+  });
   const statusColors = getStatusRingColors({
     loading,
     statusError,
@@ -304,7 +308,7 @@ const CircularProgressButton = ({
     && !spinning;
   const trackColor = hasVisibleTrack ? statusColors.track : 'transparent';
   const isPending = unavailable && !progress.isComplete;
-  const ringValue = ringProgress === null ? progress.value : ringProgress;
+  const ringValue = progress.value;
 
   const handleClick = async () => {
     if (unavailable) { return; }

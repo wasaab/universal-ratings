@@ -197,7 +197,7 @@ async function cancelRequest(mediaType, mediaId, requestId) {
   const service = mediaType === 'tv' ? 'sonarr' : 'radarr';
   const client = createSeerrClient();
   const { data } = await client.get(`/${mediaType}/${mediaId}`);
-  const request = (data.mediaInfo?.requests ?? []).find(({ id, is4k, status }) => (
+  const request = (data.mediaInfo?.requests ?? []).find(({ id, status }) => (
     String(id) === String(requestId)
       && (status === 1 || status === 2)
   ));
