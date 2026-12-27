@@ -326,6 +326,39 @@ const ActionButtons = ({
   </Box>
 );
 
+function renderRatingStatus({ classes, isMobile, show, currUserRating, toggleTooltip, onShowAdded }) {
+  if (!show.rating) {
+    return (
+      <span onMouseEnter={toggleTooltip} onMouseLeave={toggleTooltip}>
+        <Button
+          className={classes.rateButton}
+          variant="outlined"
+          disabled={!currUserRating}
+          onClick={() => onShowAdded(show, currUserRating)}
+        >
+          Rate
+        </Button>
+      </span>
+    );
+  }
+
+  const avatars = (
+    <AvatarGroup max={isMobile ? 3 : 4} className={classes.avatarGroup}>
+      {[...show.reviews.items].sort((a, b) => b.rating - a.rating).map(({ user: { name, color }, rating }, i) => (
+        <Badge key={i} color="secondary" badgeContent={rating} className={classes.badge}>
+          <UserAvatar name={name} backgroundColor={color} size={avatarSize} tooltip />
+        </Badge>
+      ))}
+    </AvatarGroup>
+  );
+
+  if (isMobile) {
+    return <Box className={classes.avatarDivider}>{avatars}</Box>;
+  }
+
+  return avatars;
+}
+
 const MetadataBlock = ({
   classes,
   isMobile,
@@ -365,30 +398,17 @@ const MetadataBlock = ({
         maxRating={4}
         onClick={rateShow}
       />
-      {show.rating ? (
-        <Box className={classes.avatarDivider}>
-          <AvatarGroup max={isMobile ? 3 : 4} className={classes.avatarGroup}>
-            {[...show.reviews.items].sort((a, b) => b.rating - a.rating).map(({ user: { name, color }, rating }, i) => (
-              <Badge key={i} color="secondary" badgeContent={rating} className={classes.badge}>
-                <UserAvatar name={name} backgroundColor={color} size={avatarSize} tooltip />
-              </Badge>
-            ))}
-          </AvatarGroup>
-        </Box>
-      ) : (
-        <span onMouseEnter={toggleTooltip} onMouseLeave={toggleTooltip}>
-          <Button
-            className={classes.rateButton}
-            variant="outlined"
-            disabled={!currUserRating}
-            onClick={() => onShowAdded(show, currUserRating)}
-          >
-            Rate
-          </Button>
-        </span>
-      )}
+      {renderRatingStatus({ classes, isMobile, show, currUserRating, toggleTooltip, onShowAdded })}
     </Box>
   </>
+);
+
+const ShowDescription = ({ classes, show }) => (
+  show.description ? (
+    <DialogContentText className={classes.showDesc}>
+      {show.description}
+    </DialogContentText>
+  ) : null
 );
 
 const ThirdPartyRatings = ({ classes, show }) => (
@@ -402,10 +422,53 @@ const ThirdPartyRatings = ({ classes, show }) => (
   </Box>
 );
 
-const ProviderBlock = ({ classes, show, user }) => (
-  (show.providerIds?.length > 0 || user.plexSearchEnabled) ? (
-    <Grid container direction="row" spacing={1} className={classes.streamingSitesContainer}>
-      <Grid item xs={12} className={classes.streamingSitesLabelContainer} title="Powered by JustWatch">
+function ProviderBlock({ classes, show, user, isMobile }) {
+  if (show.providerIds?.length === 0 && !user.plexSearchEnabled) { return null; }
+
+  const logos = (
+    <>
+      {show.providerIds.map(renderProviderLogo)}
+      {user.plexSearchEnabled && (
+        <Tooltip title="Search your available Plex libraries">
+          <Link
+            className={classes.plexLink}
+            href={`${plexSearchBaseUrl}${show.title}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <PlexIcon />
+          </Link>
+        </Tooltip>
+      )}
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <Grid container direction="row" spacing={1} className={classes.streamingSitesContainer}>
+        <Grid item xs={12} className={classes.streamingSitesLabelContainer} title="Powered by JustWatch">
+          <JustWatchIcon />
+          <Typography variant="overline" className={classes.streamingSitesLabel}>
+            Available on
+          </Typography>
+        </Grid>
+        <Grid
+          item
+          xs={12}
+          className={clsx(
+            classes.providerLogosContainer,
+            { [classes.singleProvider]: show.providerIds.length === Number(!user.plexSearchEnabled) }
+          )}
+        >
+          {logos}
+        </Grid>
+      </Grid>
+    );
+  }
+
+  return (
+    <Grid item container xs spacing={3} className={classes.streamingSitesContainer} direction="row">
+      <Grid item xs className={classes.streamingSitesLabelContainer} title="Powered by JustWatch">
         <JustWatchIcon />
         <Typography variant="overline" className={classes.streamingSitesLabel}>
           Available on
@@ -413,29 +476,17 @@ const ProviderBlock = ({ classes, show, user }) => (
       </Grid>
       <Grid
         item
-        xs={12}
+        xs
         className={clsx(
           classes.providerLogosContainer,
           { [classes.singleProvider]: show.providerIds.length === Number(!user.plexSearchEnabled) }
         )}
       >
-        {show.providerIds.map(renderProviderLogo)}
-        {user.plexSearchEnabled && (
-          <Tooltip title="Search your available Plex libraries">
-            <Link
-              className={classes.plexLink}
-              href={`${plexSearchBaseUrl}${show.title}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <PlexIcon />
-            </Link>
-          </Tooltip>
-        )}
+        {logos}
       </Grid>
     </Grid>
-  ) : null
-);
+  );
+}
 
 const ShowDetailsModal = ({
   show,
@@ -542,13 +593,9 @@ const ShowDetailsModal = ({
               isInWatchlist={isInWatchlist}
               onWatchlistChange={onWatchlistChange}
             />
-            {show.description && (
-              <DialogContentText className={classes.showDesc}>
-                {show.description}
-              </DialogContentText>
-            )}
+            <ShowDescription classes={classes} show={show} />
             <ThirdPartyRatings classes={classes} show={show} />
-            <ProviderBlock classes={classes} show={show} user={user} />
+            <ProviderBlock classes={classes} show={show} user={user} isMobile />
           </>
         ) : (
           <Grid container spacing={2} direction="row">
@@ -579,123 +626,28 @@ const ShowDetailsModal = ({
               />
             </Grid>
 
-              <Grid item container xs direction="column" justifyContent="space-between" wrap="nowrap">
+            <Grid item container xs direction="column" justifyContent="space-between" wrap="nowrap">
               <Grid item xs>
-              <Box display="flex" alignItems="center" gridGap={4}>
-                <TypeIcon fontSize="small" />
-                <Typography variant="subtitle2" className={classes.year}>
-                  {show.releaseDate.slice(0, 4)}
-                </Typography>
-              </Box>
-              <Typography variant="h4" gutterBottom className={classes.title}>
-                {show.title}
-              </Typography>
-              {show.type === ShowType.TV && (
-                <IconButton className={classes.scheduleButton} onClick={onScheduleOpen}>
-                  <ScheduleIcon fontSize="inherit" />
-                </IconButton>
-              )}
-            </Grid>
-
-            <Grid item container xs spacing={2} direction="row">
-              <Grid item style={{ paddingRight: 40 }}>
-                <StarButtons
-                  className={clsx(classes.ratingStars, { [classes.ratingRequiredTip]: isTooltipOpen })}
-                  avgRating={show.rating}
-                  userRating={currUserRating}
-                  maxRating={4}
-                  onClick={rateShow}
+                <MetadataBlock
+                  classes={classes}
+                  isMobile={false}
+                  show={show}
+                  TypeIcon={TypeIcon}
+                  onScheduleOpen={onScheduleOpen}
+                  currUserRating={currUserRating}
+                  isTooltipOpen={isTooltipOpen}
+                  rateShow={rateShow}
+                  toggleTooltip={toggleTooltip}
+                  onShowAdded={onShowAdded}
                 />
               </Grid>
-              <Grid item xs style={{ paddingRight: 0 }}>
-                {show.rating ? (
-                  <AvatarGroup max={isMobile ? 3 : 4} className={classes.avatarGroup}>
-                    {[...show.reviews.items].sort((a, b) => b.rating - a.rating).map(({ user: { name, color }, rating }, i) => (
-                      <Badge key={i} color="secondary" badgeContent={rating} className={classes.badge}>
-                        <UserAvatar name={name} backgroundColor={color} size={avatarSize} tooltip />
-                      </Badge>
-                    ))}
-                  </AvatarGroup>
-                ) : (
-                  <span onMouseEnter={toggleTooltip} onMouseLeave={toggleTooltip}>
-                    <Button
-                      className={classes.rateButton}
-                      variant="outlined"
-                      disabled={!currUserRating}
-                      onClick={() => onShowAdded(show, currUserRating)}
-                    >
-                      Rate
-                    </Button>
-                  </span>
-                )}
-              </Grid>
+
+              <ShowDescription classes={classes} show={show} />
+
+              <ThirdPartyRatings classes={classes} show={show} />
+
+              <ProviderBlock classes={classes} show={show} user={user} isMobile={false} />
             </Grid>
-
-            {show.description && (
-              <DialogContentText className={classes.showDesc}>
-                {show.description}
-              </DialogContentText>
-            )}
-
-            <Grid
-              item
-              container
-              xs
-              spacing={1}
-              className={classes.thirdPartyRatingsContainer}
-              direction="row"
-            >
-              {show.imdbRating !== null && (
-                <ThirdPartyRating Icon={ImdbIcon} ratingText={`${show.imdbRating}/10`} mutedSuffix="/10" />
-              )}
-              {show.rtRating !== null && (
-                <ThirdPartyRating Icon={show.rtRating >= 60 ? RtFreshIcon : RtRottenIcon} ratingText={`${show.rtRating}%`} />
-              )}
-            </Grid>
-
-            <Grid
-              item
-              container
-              xs
-              spacing={3}
-              className={classes.streamingSitesContainer}
-              direction="row"
-            >
-              {(show.providerIds?.length > 0 || user.plexSearchEnabled) && (
-                <>
-                  <Grid item xs className={classes.streamingSitesLabelContainer} title="Powered by JustWatch">
-                    <JustWatchIcon />
-                    <Typography variant="overline" className={classes.streamingSitesLabel}>
-                      Available on
-                    </Typography>
-                  </Grid>
-                  <Grid
-                    item
-                    xs
-                    className={clsx(
-                      classes.providerLogosContainer,
-                      { [classes.singleProvider]: show.providerIds.length === Number(!user.plexSearchEnabled) }
-                    )}
-                  >
-                    {show.providerIds.map(renderProviderLogo)}
-
-                    {user.plexSearchEnabled && (
-                      <Tooltip title="Search your available Plex libraries">
-                        <Link
-                          className={classes.plexLink}
-                          href={`${plexSearchBaseUrl}${show.title}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <PlexIcon />
-                        </Link>
-                      </Tooltip>
-                    )}
-                  </Grid>
-                </>
-              )}
-            </Grid>
-          </Grid>
           </Grid>
         )}
       </DialogContent>
