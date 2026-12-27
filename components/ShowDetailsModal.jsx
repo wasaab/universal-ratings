@@ -368,7 +368,7 @@ const MetadataBlock = ({
       {show.rating ? (
         <Box className={classes.avatarDivider}>
           <AvatarGroup max={isMobile ? 3 : 4} className={classes.avatarGroup}>
-            {show.reviews.items.sort((a, b) => b.rating - a.rating).map(({ user: { name, color }, rating }, i) => (
+            {[...show.reviews.items].sort((a, b) => b.rating - a.rating).map(({ user: { name, color }, rating }, i) => (
               <Badge key={i} color="secondary" badgeContent={rating} className={classes.badge}>
                 <UserAvatar name={name} backgroundColor={color} size={avatarSize} tooltip />
               </Badge>
@@ -495,7 +495,7 @@ const ShowDetailsModal = ({
       className={clsx(classes.root, { [classes.mobileDialog]: isMobile })}
       aria-label={show.title}
       {...(isMobile ? { TransitionComponent: MobileTransition } : {})}
-      BackdropProps= {{
+      BackdropProps={{
         classes: {
           root: clsx({ [classes.backdrop]: show.backgroundImg })
         }
@@ -579,8 +579,8 @@ const ShowDetailsModal = ({
               />
             </Grid>
 
-            <Grid item container xs direction="column" justifyContent="space-between" wrap="nowrap">
-            <Grid item xs>
+              <Grid item container xs direction="column" justifyContent="space-between" wrap="nowrap">
+              <Grid item xs>
               <Box display="flex" alignItems="center" gridGap={4}>
                 <TypeIcon fontSize="small" />
                 <Typography variant="subtitle2" className={classes.year}>
@@ -610,7 +610,7 @@ const ShowDetailsModal = ({
               <Grid item xs style={{ paddingRight: 0 }}>
                 {show.rating ? (
                   <AvatarGroup max={isMobile ? 3 : 4} className={classes.avatarGroup}>
-                    {show.reviews.items.sort((a, b) => b.rating - a.rating).map(({ user: { name, color }, rating }, i) => (
+                    {[...show.reviews.items].sort((a, b) => b.rating - a.rating).map(({ user: { name, color }, rating }, i) => (
                       <Badge key={i} color="secondary" badgeContent={rating} className={classes.badge}>
                         <UserAvatar name={name} backgroundColor={color} size={avatarSize} tooltip />
                       </Badge>
