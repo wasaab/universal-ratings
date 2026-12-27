@@ -44,7 +44,7 @@ const StarButtons = ({ avgRating, userRating, maxRating, onClick, className }) =
     if (hovered) { return; }
 
     setDisplayedRating(avgRating || userRating);
-  }, [avgRating]);
+  }, [avgRating, userRating, hovered]);
 
   const buildStars = () => {
     const wholeStarsCount = Math.floor(displayedRating);
@@ -74,6 +74,7 @@ const StarButtons = ({ avgRating, userRating, maxRating, onClick, className }) =
       return;
     }
 
+    setDisplayedRating(rating);
     setNewlyRated(true);
   };
 

@@ -102,9 +102,6 @@ const useStyles = makeStyles((theme) => ({
   leftColumn: {
     minWidth: 0
   },
-  desktopPoster: {
-    lineHeight: 0
-  },
   mobileDialog: {
     '& .MuiDialog-container': {
       alignItems: 'flex-end',
