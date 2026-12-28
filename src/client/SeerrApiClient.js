@@ -10,54 +10,55 @@ class SeerrApiClient {
     };
   }
 
-  async requestMedia(mediaType, tmdbId) {
+  async request(method, path, config, errorMessage) {
     try {
-      const { data } = await axios.post('/api/seerr/request', { mediaType, tmdbId }, {
+      const { data } = await axios.request({
+        method,
+        url: path,
+        ...config,
         headers: await this.getAuthorizationHeaders()
       });
 
       return data;
     } catch (error) {
-      throw new Error(error.response?.data?.error || 'Unable to submit the media request.');
+      throw new Error(error.response?.data?.error || errorMessage);
     }
+  }
+
+  async requestMedia(mediaType, tmdbId) {
+    return this.request(
+      'POST',
+      '/api/seerr/request',
+      { data: { mediaType, tmdbId } },
+      'Unable to submit the media request.'
+    );
   }
 
   async cancelRequest(mediaType, tmdbId, requestId) {
-    try {
-      const { data } = await axios.delete('/api/seerr/request', {
-        data: { mediaType, tmdbId, requestId },
-        headers: await this.getAuthorizationHeaders()
-      });
-
-      return data;
-    } catch (error) {
-      throw new Error(error.response?.data?.error || 'Unable to cancel the media request.');
-    }
+    return this.request(
+      'DELETE',
+      '/api/seerr/request',
+      { data: { mediaType, tmdbId, requestId } },
+      'Unable to cancel the media request.'
+    );
   }
 
   async getMediaAvailability(mediaType, tmdbId) {
-    try {
-      const { data } = await axios.get('/api/seerr/status', {
-        params: { mediaType, tmdbId },
-        headers: await this.getAuthorizationHeaders()
-      });
-
-      return data;
-    } catch (error) {
-      throw new Error(error.response?.data?.error || 'Unable to retrieve media availability.');
-    }
+    return this.request(
+      'GET',
+      '/api/seerr/status',
+      { params: { mediaType, tmdbId } },
+      'Unable to retrieve media availability.'
+    );
   }
 
   async triggerArrScan(mediaType) {
-    try {
-      const { data } = await axios.post('/api/seerr/scan', { mediaType }, {
-        headers: await this.getAuthorizationHeaders()
-      });
-
-      return data;
-    } catch (error) {
-      throw new Error(error.response?.data?.error || 'Unable to start the Arr scan.');
-    }
+    return this.request(
+      'POST',
+      '/api/seerr/scan',
+      { data: { mediaType } },
+      'Unable to start the Arr scan.'
+    );
   }
 }
 

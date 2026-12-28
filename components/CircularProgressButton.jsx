@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { alpha, Box, CircularProgress, IconButton, Typography } from '@material-ui/core';
 import { amber, common, green, red } from '@material-ui/core/colors';
+
+import { SeerrStatus, ShowType } from '../src/model';
+import useSeerrAvailability from '../hooks/useSeerrAvailability';
+import { seerrApiClient } from '../src/client';
 
 import {
   Add as AddIcon,
@@ -42,7 +46,7 @@ function TvEpisodeCount({ current, total }) {
   if (current === null || typeof current === 'undefined'
     || total === null || typeof total === 'undefined'
     || Number.isNaN(current) || Number.isNaN(total)
-    || total <= 0) {
+    || current < 0 || total <= 0) {
     return (
       <Typography
         variant="caption"
@@ -106,17 +110,17 @@ function hasPartialProgress(showCount, current, total, ringProgress) {
   return typeof ringProgress === 'number' && ringProgress > 0 && ringProgress < 100;
 }
 
-function getStatusRingColors({ loading, statusError, isComplete, unavailable, showCount, total, initialColor }) {
-  if (loading) {
+function getStatusRingColors({ seerrStatus, showCount, total, initialColor }) {
+  if (seerrStatus === SeerrStatus.LOADING) {
     return { ring: alpha(common.white, 0.55), track: alpha(common.white, 0.16) };
   }
-  if (statusError) {
+  if (seerrStatus === SeerrStatus.ERROR) {
     return { ring: alpha(red[600], 0.72), track: alpha(red[600], 0.25) };
   }
-  if (isComplete) {
+  if (seerrStatus === SeerrStatus.COMPLETE) {
     return { ring: alpha(green[500], 0.72), track: alpha(green[500], 0.25) };
   }
-  if (unavailable) {
+  if (seerrStatus === SeerrStatus.PENDING) {
     return { ring: alpha(amber[600], 0.75), track: alpha(amber[600], 0.25) };
   }
   if (showCount && total <= 0) {
@@ -143,8 +147,8 @@ function getProgressState({ showCount, current, ringProgress, ringProgressIsPlac
   };
 }
 
-function RequestHoverButton({ spinning, hoverIcon, showAddOnHover, onRequest }) {
-  if (!hoverIcon && !showAddOnHover) { return null; }
+function RequestHoverButton({ spinning, showAddOnHover, onRequest }) {
+  if (!showAddOnHover) { return null; }
 
   return (
     <IconButton
@@ -156,45 +160,39 @@ function RequestHoverButton({ spinning, hoverIcon, showAddOnHover, onRequest }) 
         onRequest();
       }}
     >
-      {hoverIcon || <AddIcon />}
+      <AddIcon />
     </IconButton>
   );
 }
 
 function ProgressCenter({
-  loading,
-  showCount,
-  isComplete,
-  isPending,
-  disabled,
-  statusError,
-  hovered,
-  spinning,
+  centerState,
   current,
   total,
-  statusColor,
   downloadProgress,
   downloadEta,
-  onCancel,
-  hoverIcon,
+  spinning,
+  disabled,
+  hovered,
   showAddOnHover,
+  onCancel,
   onRequest
 }) {
-  if (loading) {
+  if (centerState === SeerrStatus.LOADING) {
     return (
       <IconButton disabled aria-label="Checking download status">
         <DownloadIcon style={{ color: alpha(common.white, 0.35), transform: 'translateY(-0.5px)' }} />
       </IconButton>
     );
   }
-  if (!showCount && isComplete) {
+  if (centerState === SeerrStatus.COMPLETE) {
     return (
       <IconButton disabled aria-label="Available">
         <AvailableIcon style={{ color: alpha(green[400], 0.95) }} />
       </IconButton>
     );
   }
-  if (!showCount && isPending) {
+  if (centerState === SeerrStatus.PENDING) {
     if (onCancel) {
       return (
         <CancelRequestButton
@@ -225,7 +223,7 @@ function ProgressCenter({
       </IconButton>
     );
   }
-  if (!showCount) {
+  if (centerState === SeerrStatus.IDLE) {
     return (
       <IconButton
         disabled={disabled}
@@ -239,104 +237,112 @@ function ProgressCenter({
       </IconButton>
     );
   }
-  if (showCount && (isComplete || disabled || !hovered)) {
+  if (centerState === SeerrStatus.PARTIAL_SERIES) {
+    if (hovered) {
+      return (
+        <RequestHoverButton
+          spinning={spinning}
+          showAddOnHover={showAddOnHover}
+          onRequest={onRequest}
+        />
+      );
+    }
+
     return (
       <TvEpisodeCount current={current} total={total} />
-    );
-  }
-  if (hovered && showCount && !isComplete && !disabled) {
-    return (
-      <RequestHoverButton
-        spinning={spinning}
-        hoverIcon={hoverIcon}
-        showAddOnHover={showAddOnHover}
-        onRequest={onRequest}
-      />
     );
   }
 
   return null;
 }
 
-const CircularProgressButton = ({
-  current,
-  total,
-  onRequest,
-  disabled = false,
-  loading = false,
-  statusError = false,
-  statusColor,
-  statusLabel,
-  showCount = true,
-  ringProgress = null,
-  ringProgressIsPlaceholder = false,
-  ringIndeterminate = false,
-  downloadEta = null,
-  onCancel,
-  hoverIcon = null,
-  showAddOnHover = true
-}) => {
+function getCancelRequest(show, seerr) {
+  if (show.type !== ShowType.MOVIE || !seerr.requestPending || !seerr.requestId) { return null; }
+
+  return async () => {
+    await seerrApiClient.cancelRequest(show.type, show.tmdbId, seerr.requestId);
+    seerr.setRequestStatus(null);
+    await seerr.refresh();
+  };
+}
+
+const CircularProgressButton = ({ show }) => {
+  const seerr = useSeerrAvailability(show);
+  const { availability, loading: availabilityLoading, statusError, requestPending,
+    showFullPendingRing, ringIndeterminate, requestStatusLabel, statusColor } = seerr;
+  const { current } = availability;
+  const total = availability.total > 0 ? availability.total : null;
+  const ringProgress = showFullPendingRing ? 100 : availability.downloadProgress;
+  const ringProgressIsPlaceholder = showFullPendingRing;
+  const downloadEta = show.type === ShowType.MOVIE ? availability.downloadEta : null;
+  const cancelRequest = getCancelRequest(show, seerr);
+  const seerrStatus = SeerrStatus.derive({
+    loading: availabilityLoading,
+    statusError,
+    showType: show.type,
+    requestPending,
+    current,
+    total,
+    ringProgress,
+    ringProgressIsPlaceholder
+  });
   const [hovered, setHovered] = useState(false);
   const [spinning, setSpinning] = useState(false);
-  const unavailable = disabled || statusError;
+  const blocked = seerrStatus === SeerrStatus.LOADING
+    || seerrStatus === SeerrStatus.ERROR;
+  const unavailable = blocked || seerrStatus === SeerrStatus.PENDING;
 
   useEffect(() => {
-    if (unavailable) { setHovered(false); }
-  }, [unavailable]);
+    if (blocked) { setHovered(false); }
+  }, [blocked]);
+
   const progress = getProgressState({
-    showCount,
+    showCount: seerrStatus === SeerrStatus.PARTIAL_SERIES,
     current,
     ringProgress,
     ringProgressIsPlaceholder,
     total
   });
   const statusColors = getStatusRingColors({
-    loading,
-    statusError,
-    isComplete: progress.isComplete,
-    unavailable,
-    showCount,
+    seerrStatus,
+    showCount: seerrStatus === SeerrStatus.PARTIAL_SERIES,
     total,
     initialColor: statusColor || progress.color
   });
   const indicatorColor = statusColors.ring;
-  const hasVisibleTrack = hasPartialProgress(showCount, current, total, ringProgress)
-    && !loading
-    && !statusError
+  const hasVisibleTrack = hasPartialProgress(
+    seerrStatus === SeerrStatus.PARTIAL_SERIES,
+    current,
+    total,
+    ringProgress
+  )
+    && seerrStatus !== SeerrStatus.LOADING
     && !unavailable
     && !ringIndeterminate
     && !spinning;
   const trackColor = hasVisibleTrack ? statusColors.track : 'transparent';
-  const isPending = unavailable && !progress.isComplete;
-  const ringValue = progress.value;
 
   const handleClick = async () => {
-    if (unavailable) { return; }
-
-    if (onRequest) {
-      if (spinning) { return; }
-
-      setSpinning(true);
-      try {
-        await onRequest();
-      } catch (error) {
-        console.error('Circular progress action failed.', error);
-      } finally {
-        setSpinning(false);
-      }
-      return;
-    }
-
-    setSpinning(true);
-    setTimeout(() => setSpinning(false), 5000);
-  };
-
-  const handleCancel = async () => {
-    if (!onCancel || spinning || unavailable) { return; }
+    if (unavailable || spinning) { return; }
 
     setSpinning(true);
     try {
-      await onCancel();
+      const request = await seerrApiClient.requestMedia(show.type, show.tmdbId);
+      seerr.setRequestStatus(request.status);
+      await seerr.refresh();
+    } catch (error) {
+      console.error('Circular progress action failed.', error);
+    } finally {
+      setSpinning(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!cancelRequest || spinning || blocked) { return; }
+
+    setSpinning(true);
+    try {
+      await cancelRequest();
     } catch (error) {
       console.error('Unable to cancel Seerr request.', error);
     } finally {
@@ -350,21 +356,23 @@ const CircularProgressButton = ({
         position: 'relative',
         display: 'inline-flex',
         userSelect: 'none',
-        pointerEvents: unavailable ? 'none' : 'auto',
+        pointerEvents: blocked ? 'none' : 'auto',
         borderRadius: '50%',
         boxShadow: `inset 0 0 0 2px ${trackColor}`
       }}
-      onMouseEnter={() => { if (!loading && !unavailable) { setHovered(true); } }}
+      onMouseEnter={() => {
+        if (seerrStatus !== SeerrStatus.LOADING && !unavailable) { setHovered(true); }
+      }}
       onMouseLeave={() => setHovered(false)}
-      title={statusLabel}
-      aria-label={statusLabel || 'Media progress'}
+      title={requestStatusLabel}
+      aria-label={requestStatusLabel || 'Media progress'}
     >
       <CircularProgress
         size={50}
         style={{ color: indicatorColor }}
         color="inherit"
-        variant={spinning || loading || ringIndeterminate ? 'indeterminate' : 'determinate'}
-        value={ringValue}
+        variant={spinning || seerrStatus === SeerrStatus.LOADING || ringIndeterminate ? 'indeterminate' : 'determinate'}
+        value={progress.value}
       />
       <Box
         sx={{
@@ -379,22 +387,16 @@ const CircularProgressButton = ({
         }}
       >
         <ProgressCenter
-          loading={loading}
-          showCount={showCount}
-          isComplete={progress.isComplete}
-          isPending={isPending && !statusError}
-          disabled={unavailable}
-          statusError={statusError}
-          hovered={hovered}
-          spinning={spinning}
+          centerState={seerrStatus}
           current={current}
           total={total}
-          statusColor={statusColor}
           downloadProgress={ringProgress}
           downloadEta={downloadEta}
-          onCancel={handleCancel}
-          hoverIcon={hoverIcon}
-          showAddOnHover={showAddOnHover}
+          spinning={spinning}
+          disabled={unavailable}
+          hovered={hovered}
+          showAddOnHover={show.type !== ShowType.MOVIE}
+          onCancel={cancelRequest ? handleCancel : null}
           onRequest={handleClick}
         />
       </Box>

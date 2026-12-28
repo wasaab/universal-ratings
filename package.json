@@ -19,9 +19,21 @@
     "serve-prod": "wait-on http://localhost:20002 && run-s build start",
     "mock": "amplify mock api",
     "lint": "next lint",
+    "test": "jest",
     "build": "next build",
     "build:profile": "next build --profile",
     "start": "next start"
+  },
+  "jest": {
+    "roots": [
+      "<rootDir>/src/model",
+      "<rootDir>/hooks",
+      "<rootDir>/components"
+    ],
+    "testEnvironment": "jsdom",
+    "setupFilesAfterEnv": [
+      "<rootDir>/jest.setup.js"
+    ]
   },
   "dependencies": {
     "@aws-amplify/ui-react": "^1.2.26",
@@ -30,6 +42,7 @@
     "@material-ui/lab": "^4.0.0-alpha.60",
     "autosuggest-highlight": "^3.1.1",
     "aws-amplify": "^4.2.10",
+    "aws-jwt-verify": "^5.2.1",
     "axios": "^0.21.4",
     "clsx": "^1.1.1",
     "lodash.debounce": "^4.0.8",
@@ -42,9 +55,21 @@
     "sharp": "^0.29.0"
   },
   "devDependencies": {
+    "@babel/core": "7.28.5",
+    "@babel/helper-module-transforms": "7.27.1",
+    "@babel/helper-plugin-utils": "7.27.1",
+    "@babel/helper-skip-transparent-expression-wrappers": "7.27.1",
+    "@babel/plugin-transform-class-properties": "7.27.1",
+    "@babel/plugin-transform-modules-commonjs": "7.27.1",
+    "@babel/preset-react": "7.28.5",
     "@svgr/webpack": "^5.5.0",
+    "@testing-library/jest-dom": "5.17.0",
+    "@testing-library/react": "12.1.5",
+    "@testing-library/react-hooks": "8.0.1",
+    "babel-jest": "27.5.1",
     "eslint": "^7.31.0",
     "eslint-config-next": "^11.1.1",
+    "jest": "27.5.1",
     "npm-run-all": "^4.1.5",
     "svg-url-loader": "^7.1.1",
     "wait-on": "^6.0.0"
