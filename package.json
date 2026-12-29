@@ -20,8 +20,8 @@
     "mock": "amplify mock api",
     "lint": "next lint",
     "test": "jest",
-    "build": "next build",
-    "build:profile": "next build --profile",
+    "build": "node --openssl-legacy-provider ./node_modules/next/dist/bin/next build",
+    "build:profile": "node --openssl-legacy-provider ./node_modules/next/dist/bin/next build --profile",
     "start": "next start"
   },
   "jest": {

@@ -13,40 +13,37 @@ import {
   CloudDownloadOutlined as DownloadIcon,
 } from '@material-ui/icons';
 
-function CancelRequestButton({ spinning, onCancel, downloadProgress, downloadEta }) {
-  const [hovered, setHovered] = useState(false);
+function CancelRequestButton({ spinning, onCancel, downloadEta }) {
+  const [isHovered, setIsHovered] = useState(false);
   const cancelColor = alpha(common.white, 0.9);
+  const isEtaShown = !isHovered && Boolean(downloadEta);
 
   return (
     <IconButton
       disabled={spinning}
       aria-label="Cancel Seerr request"
       title="Cancel request"
-      style={{ color: hovered ? alpha(common.white, 0.95) : cancelColor }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      style={{ color: isHovered ? alpha(common.white, 0.95) : cancelColor }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       onClick={(event) => {
         event.stopPropagation();
         onCancel();
       }}
     >
-      {hovered && <CancelIcon />}
-      {!hovered && downloadProgress !== null && typeof downloadProgress !== 'undefined' && downloadEta && (
+      {isHovered && <CancelIcon />}
+      {isEtaShown && (
         <Typography variant="caption" component="div" style={{ fontSize: 10, fontWeight: 600, whiteSpace: 'nowrap' }}>
           {downloadEta}
         </Typography>
       )}
-      {!hovered && (downloadProgress === null || typeof downloadProgress === 'undefined' || !downloadEta) && <DownloadIcon />}
+      {!isHovered && !isEtaShown && <DownloadIcon />}
     </IconButton>
   );
 }
 
 function TvEpisodeCount({ current, total }) {
-
-  if (current === null || typeof current === 'undefined'
-    || total === null || typeof total === 'undefined'
-    || Number.isNaN(current) || Number.isNaN(total)
-    || current < 0 || total <= 0) {
+  if (!Number.isFinite(total) || total <= 0) {
     return (
       <Typography
         variant="caption"
@@ -93,24 +90,26 @@ function TvEpisodeCount({ current, total }) {
   );
 }
 
-function getRingColor(showCount, current, ringProgress, ringProgressIsPlaceholder, total) {
+function getRingColor(isEpisodeCountVisible, current, ringProgress, isRingProgressPlaceholder, total) {
   const availabilityValue = total > 0 ? Math.round((current / total) * 100) : 0;
-  const isComplete = availabilityValue === 100
-    || (ringProgress >= 100 && !ringProgressIsPlaceholder);
 
-  if (isComplete) { return alpha(green[500], 0.72); }
-  if (!showCount) { return 'transparent'; }
+  if (availabilityValue === 100
+    || (ringProgress >= 100 && !isRingProgressPlaceholder)) {
+    return alpha(green[500], 0.72);
+  }
+
+  if (!isEpisodeCountVisible) { return 'transparent'; }
 
   return current ? alpha(common.white, 0.82) : alpha(common.white, 0.32);
 }
 
-function hasPartialProgress(showCount, current, total, ringProgress) {
-  if (showCount) { return total > 0 && current > 0 && current < total; }
+function hasPartialProgress(isEpisodeCountVisible, current, total, ringProgress) {
+  if (isEpisodeCountVisible) { return total > 0 && current > 0 && current < total; }
 
   return typeof ringProgress === 'number' && ringProgress > 0 && ringProgress < 100;
 }
 
-function getStatusRingColors({ seerrStatus, showCount, total, initialColor }) {
+function getStatusRingColors({ seerrStatus, isEpisodeCountVisible, total, initialColor }) {
   if (seerrStatus === SeerrStatus.LOADING) {
     return { ring: alpha(common.white, 0.55), track: alpha(common.white, 0.16) };
   }
@@ -123,17 +122,15 @@ function getStatusRingColors({ seerrStatus, showCount, total, initialColor }) {
   if (seerrStatus === SeerrStatus.PENDING) {
     return { ring: alpha(amber[600], 0.75), track: alpha(amber[600], 0.25) };
   }
-  if (showCount && total <= 0) {
+  if (isEpisodeCountVisible && total <= 0) {
     return { ring: alpha(common.white, 0.30), track: alpha(common.white, 0.22) };
   }
 
   return { ring: initialColor, track: alpha(common.white, 0.25) };
 }
 
-function getProgressState({ showCount, current, ringProgress, ringProgressIsPlaceholder, total }) {
+function getProgressState({ isEpisodeCountVisible, current, ringProgress, isRingProgressPlaceholder, total }) {
   const availabilityValue = total > 0 ? Math.round((current / total) * 100) : 0;
-  const isComplete = availabilityValue === 100
-    || (ringProgress >= 100 && !ringProgressIsPlaceholder);
   let value = ringProgress;
 
   if (ringProgress === null) {
@@ -142,39 +139,18 @@ function getProgressState({ showCount, current, ringProgress, ringProgressIsPlac
 
   return {
     value,
-    isComplete,
-    color: getRingColor(showCount, current, ringProgress, ringProgressIsPlaceholder, total)
+    color: getRingColor(isEpisodeCountVisible, current, ringProgress, isRingProgressPlaceholder, total)
   };
-}
-
-function RequestHoverButton({ spinning, showAddOnHover, onRequest }) {
-  if (!showAddOnHover) { return null; }
-
-  return (
-    <IconButton
-      color="primary"
-      disabled={spinning}
-      aria-label="Request media"
-      onClick={(event) => {
-        event.stopPropagation();
-        onRequest();
-      }}
-    >
-      <AddIcon />
-    </IconButton>
-  );
 }
 
 function ProgressCenter({
   centerState,
   current,
   total,
-  downloadProgress,
   downloadEta,
   spinning,
-  disabled,
   hovered,
-  showAddOnHover,
+  showType,
   onCancel,
   onRequest
 }) {
@@ -185,25 +161,30 @@ function ProgressCenter({
       </IconButton>
     );
   }
+
   if (centerState === SeerrStatus.COMPLETE) {
-    return (
+    return showType === ShowType.TV ? (
+      <TvEpisodeCount current={current} total={total} />
+    ) : (
       <IconButton disabled aria-label="Available">
         <AvailableIcon style={{ color: alpha(green[400], 0.95) }} />
       </IconButton>
     );
   }
+
+  if (onCancel && (centerState === SeerrStatus.PENDING
+    || (centerState === SeerrStatus.PARTIAL_SERIES && hovered))) {
+    return (
+      <CancelRequestButton
+        spinning={spinning}
+        onCancel={onCancel}
+        downloadEta={downloadEta}
+      />
+    );
+  }
+
   if (centerState === SeerrStatus.PENDING) {
-    if (onCancel) {
-      return (
-        <CancelRequestButton
-          spinning={spinning}
-          onCancel={onCancel}
-          downloadProgress={downloadProgress}
-          downloadEta={downloadEta}
-        />
-      );
-    }
-    if (typeof downloadProgress === 'number' && downloadEta) {
+    if (downloadEta) {
       return (
         <IconButton disabled aria-label={`Estimated download time ${downloadEta}`}>
           <Typography
@@ -223,28 +204,35 @@ function ProgressCenter({
       </IconButton>
     );
   }
+
   if (centerState === SeerrStatus.IDLE) {
     return (
       <IconButton
-        disabled={disabled}
         aria-label="Request media"
         onClick={(event) => {
           event.stopPropagation();
           onRequest();
         }}
       >
-        <DownloadIcon style={{ color: disabled ? alpha(common.white, 0.4) : alpha(common.white, 0.82), transform: 'translateY(-0.5px)' }} />
+        <DownloadIcon style={{ color: alpha(common.white, 0.82), transform: 'translateY(-0.5px)' }} />
       </IconButton>
     );
   }
+
   if (centerState === SeerrStatus.PARTIAL_SERIES) {
     if (hovered) {
       return (
-        <RequestHoverButton
-          spinning={spinning}
-          showAddOnHover={showAddOnHover}
-          onRequest={onRequest}
-        />
+        <IconButton
+          color="primary"
+          disabled={spinning}
+          aria-label="Request media"
+          onClick={(event) => {
+            event.stopPropagation();
+            onRequest();
+          }}
+        >
+          <AddIcon />
+        </IconButton>
       );
     }
 
@@ -257,7 +245,7 @@ function ProgressCenter({
 }
 
 function getCancelRequest(show, seerr) {
-  if (show.type !== ShowType.MOVIE || !seerr.requestPending || !seerr.requestId) { return null; }
+  if (!seerr.isRequestPending || !seerr.requestId) { return null; }
 
   return async () => {
     await seerrApiClient.cancelRequest(show.type, show.tmdbId, seerr.requestId);
@@ -268,64 +256,67 @@ function getCancelRequest(show, seerr) {
 
 const CircularProgressButton = ({ show }) => {
   const seerr = useSeerrAvailability(show);
-  const { availability, loading: availabilityLoading, statusError, requestPending,
-    showFullPendingRing, ringIndeterminate, requestStatusLabel, statusColor } = seerr;
+  const { availability, isLoading, isStatusError, isRequestPending,
+    isFullPendingRing, isRingIndeterminate, requestStatusLabel, statusColor } = seerr;
   const { current } = availability;
   const total = availability.total > 0 ? availability.total : null;
-  const ringProgress = showFullPendingRing ? 100 : availability.downloadProgress;
-  const ringProgressIsPlaceholder = showFullPendingRing;
+  const ringProgress = isFullPendingRing ? 100 : availability.downloadProgress;
+  const isRingProgressPlaceholder = isFullPendingRing;
   const downloadEta = show.type === ShowType.MOVIE ? availability.downloadEta : null;
   const cancelRequest = getCancelRequest(show, seerr);
   const seerrStatus = SeerrStatus.derive({
-    loading: availabilityLoading,
-    statusError,
+    isLoading,
+    isStatusError,
     showType: show.type,
-    requestPending,
+    isRequestPending,
     current,
     total,
     ringProgress,
-    ringProgressIsPlaceholder
+    isRingProgressPlaceholder
   });
-  const [hovered, setHovered] = useState(false);
-  const [spinning, setSpinning] = useState(false);
-  const blocked = seerrStatus === SeerrStatus.LOADING
+  const [isHovered, setIsHovered] = useState(false);
+  const [isSpinning, setIsSpinning] = useState(false);
+  const isLoadingOrError = seerrStatus === SeerrStatus.LOADING
     || seerrStatus === SeerrStatus.ERROR;
-  const unavailable = blocked || seerrStatus === SeerrStatus.PENDING;
+  const isRequestSubmissionDisabled = isLoadingOrError || isRequestPending;
+  const isEpisodeCountVisible = show.type === ShowType.TV;
 
   useEffect(() => {
-    if (blocked) { setHovered(false); }
-  }, [blocked]);
+    if (isLoadingOrError) { setIsHovered(false); }
+  }, [isLoadingOrError]);
 
   const progress = getProgressState({
-    showCount: seerrStatus === SeerrStatus.PARTIAL_SERIES,
+    isEpisodeCountVisible,
     current,
     ringProgress,
-    ringProgressIsPlaceholder,
+    isRingProgressPlaceholder,
     total
   });
+
   const statusColors = getStatusRingColors({
     seerrStatus,
-    showCount: seerrStatus === SeerrStatus.PARTIAL_SERIES,
+    isEpisodeCountVisible,
     total,
     initialColor: statusColor || progress.color
   });
+
   const indicatorColor = statusColors.ring;
-  const hasVisibleTrack = hasPartialProgress(
-    seerrStatus === SeerrStatus.PARTIAL_SERIES,
+  const isVisibleTrack = hasPartialProgress(
+    isEpisodeCountVisible,
     current,
     total,
     ringProgress
   )
     && seerrStatus !== SeerrStatus.LOADING
-    && !unavailable
-    && !ringIndeterminate
-    && !spinning;
-  const trackColor = hasVisibleTrack ? statusColors.track : 'transparent';
+    && !isRequestSubmissionDisabled
+    && !isRingIndeterminate
+    && !isSpinning;
+  const trackColor = isVisibleTrack ? statusColors.track : 'transparent';
 
   const handleClick = async () => {
-    if (unavailable || spinning) { return; }
+    if (isRequestSubmissionDisabled || isSpinning) { return; }
 
-    setSpinning(true);
+    setIsSpinning(true);
     try {
       const request = await seerrApiClient.requestMedia(show.type, show.tmdbId);
       seerr.setRequestStatus(request.status);
@@ -333,20 +324,20 @@ const CircularProgressButton = ({ show }) => {
     } catch (error) {
       console.error('Circular progress action failed.', error);
     } finally {
-      setSpinning(false);
+      setIsSpinning(false);
     }
   };
 
   const handleCancel = async () => {
-    if (!cancelRequest || spinning || blocked) { return; }
+    if (!cancelRequest || isSpinning || isLoadingOrError) { return; }
 
-    setSpinning(true);
+    setIsSpinning(true);
     try {
       await cancelRequest();
     } catch (error) {
       console.error('Unable to cancel Seerr request.', error);
     } finally {
-      setSpinning(false);
+      setIsSpinning(false);
     }
   };
 
@@ -356,14 +347,14 @@ const CircularProgressButton = ({ show }) => {
         position: 'relative',
         display: 'inline-flex',
         userSelect: 'none',
-        pointerEvents: blocked ? 'none' : 'auto',
+        pointerEvents: isLoadingOrError ? 'none' : 'auto',
         borderRadius: '50%',
         boxShadow: `inset 0 0 0 2px ${trackColor}`
       }}
       onMouseEnter={() => {
-        if (seerrStatus !== SeerrStatus.LOADING && !unavailable) { setHovered(true); }
+        if (!isLoadingOrError) { setIsHovered(true); }
       }}
-      onMouseLeave={() => setHovered(false)}
+      onMouseLeave={() => setIsHovered(false)}
       title={requestStatusLabel}
       aria-label={requestStatusLabel || 'Media progress'}
     >
@@ -371,7 +362,7 @@ const CircularProgressButton = ({ show }) => {
         size={50}
         style={{ color: indicatorColor }}
         color="inherit"
-        variant={spinning || seerrStatus === SeerrStatus.LOADING || ringIndeterminate ? 'indeterminate' : 'determinate'}
+        variant={isSpinning || seerrStatus === SeerrStatus.LOADING || isRingIndeterminate ? 'indeterminate' : 'determinate'}
         value={progress.value}
       />
       <Box
@@ -390,12 +381,10 @@ const CircularProgressButton = ({ show }) => {
           centerState={seerrStatus}
           current={current}
           total={total}
-          downloadProgress={ringProgress}
           downloadEta={downloadEta}
-          spinning={spinning}
-          disabled={unavailable}
-          hovered={hovered}
-          showAddOnHover={show.type !== ShowType.MOVIE}
+          spinning={isSpinning}
+          hovered={isHovered}
+          showType={show.type}
           onCancel={cancelRequest ? handleCancel : null}
           onRequest={handleClick}
         />

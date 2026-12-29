@@ -14,6 +14,7 @@ export default async function handler(req, res) {
 
     const { mediaType, tmdbId, requestId } = req.body ?? {};
     const numericMediaId = Number(tmdbId);
+
     if (!['tv', 'movie'].includes(mediaType) || !Number.isSafeInteger(numericMediaId) || numericMediaId <= 0) {
       return res.status(400).json({ error: 'A valid TV or movie TMDb ID is required.' });
     }

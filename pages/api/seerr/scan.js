@@ -18,6 +18,7 @@ export default async function handler(req, res) {
     }
 
     const { mediaType } = req.body ?? {};
+
     if (!['tv', 'movie'].includes(mediaType)) {
       return res.status(400).json({ error: 'A valid TV or movie media type is required.' });
     }

@@ -7,27 +7,30 @@ export default class SeerrStatus {
   static PARTIAL_SERIES = 'partial-series';
 
   static derive({
-    loading,
-    statusError,
+    isLoading,
+    isStatusError,
     showType,
-    requestPending,
+    isRequestPending,
     current,
     total,
     ringProgress,
-    ringProgressIsPlaceholder
+    isRingProgressPlaceholder
   }) {
-    if (loading) { return SeerrStatus.LOADING; }
-    if (statusError) { return SeerrStatus.ERROR; }
+    if (isLoading) { return SeerrStatus.LOADING; }
+
+    if (isStatusError) { return SeerrStatus.ERROR; }
 
     if (showType === 'tv') {
       if (total > 0 && current >= total) { return SeerrStatus.COMPLETE; }
-      if (total > 0 && current === 0 && requestPending) { return SeerrStatus.PENDING; }
+
+      if (total > 0 && current === 0 && isRequestPending) { return SeerrStatus.PENDING; }
 
       return SeerrStatus.PARTIAL_SERIES;
     }
 
-    if (ringProgress >= 100 && !ringProgressIsPlaceholder) { return SeerrStatus.COMPLETE; }
-    if (requestPending) { return SeerrStatus.PENDING; }
+    if (ringProgress >= 100 && !isRingProgressPlaceholder) { return SeerrStatus.COMPLETE; }
+
+    if (isRequestPending) { return SeerrStatus.PENDING; }
 
     return SeerrStatus.IDLE;
   }

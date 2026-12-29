@@ -3,14 +3,14 @@ import SeerrStatus from './SeerrStatus';
 
 function derive(overrides = {}) {
   return SeerrStatus.derive({
-    loading: false,
-    statusError: false,
+    isLoading: false,
+    isStatusError: false,
     showType: 'movie',
-    requestPending: false,
+    isRequestPending: false,
     current: 0,
     total: 1,
     ringProgress: null,
-    ringProgressIsPlaceholder: false,
+    isRingProgressPlaceholder: false,
     ...overrides
   });
 }
@@ -18,10 +18,10 @@ function derive(overrides = {}) {
 describe('SeerrStatus.derive', () => {
   test('loading takes precedence over every other state', () => {
     expect(derive({
-      loading: true,
-      statusError: true,
+      isLoading: true,
+      isStatusError: true,
       showType: 'tv',
-      requestPending: true,
+      isRequestPending: true,
       current: 8,
       total: 8
     })).toBe(SeerrStatus.LOADING);
@@ -29,18 +29,18 @@ describe('SeerrStatus.derive', () => {
 
   test('status errors take precedence over media states', () => {
     expect(derive({
-      statusError: true,
+      isStatusError: true,
       showType: 'tv',
-      requestPending: true,
+      isRequestPending: true,
       current: 8,
       total: 8
     })).toBe(SeerrStatus.ERROR);
   });
 
-  test('a complete TV series returns complete even when a request remains pending', () => {
+  test('a complete TV series returns complete', () => {
     expect(derive({
       showType: 'tv',
-      requestPending: true,
+      isRequestPending: true,
       current: 8,
       total: 8
     })).toBe(SeerrStatus.COMPLETE);
@@ -49,7 +49,7 @@ describe('SeerrStatus.derive', () => {
   test('a pending TV series with no downloaded episodes returns pending', () => {
     expect(derive({
       showType: 'tv',
-      requestPending: true,
+      isRequestPending: true,
       current: 0,
       total: 8
     })).toBe(SeerrStatus.PENDING);
@@ -63,7 +63,7 @@ describe('SeerrStatus.derive', () => {
   ])('TV availability %i/%i returns partial series', (current, total) => {
     expect(derive({
       showType: 'tv',
-      requestPending: false,
+      isRequestPending: false,
       current,
       total
     })).toBe(SeerrStatus.PARTIAL_SERIES);
@@ -72,7 +72,7 @@ describe('SeerrStatus.derive', () => {
   test('partial TV progress with a pending request remains partial series', () => {
     expect(derive({
       showType: 'tv',
-      requestPending: true,
+      isRequestPending: true,
       current: 3,
       total: 8
     })).toBe(SeerrStatus.PARTIAL_SERIES);
@@ -81,23 +81,23 @@ describe('SeerrStatus.derive', () => {
   test('a movie download at 100 percent returns complete', () => {
     expect(derive({
       ringProgress: 100,
-      ringProgressIsPlaceholder: false,
-      requestPending: true
+      isRingProgressPlaceholder: false,
+      isRequestPending: true
     })).toBe(SeerrStatus.COMPLETE);
   });
 
   test('placeholder progress at 100 percent does not represent completion', () => {
     expect(derive({
       ringProgress: 100,
-      ringProgressIsPlaceholder: true,
-      requestPending: true
+      isRingProgressPlaceholder: true,
+      isRequestPending: true
     })).toBe(SeerrStatus.PENDING);
   });
 
   test('a partial movie download with a pending request returns pending', () => {
     expect(derive({
       ringProgress: 42,
-      requestPending: true
+      isRequestPending: true
     })).toBe(SeerrStatus.PENDING);
   });
 

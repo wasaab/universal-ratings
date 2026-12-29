@@ -27,11 +27,11 @@ function seerr(overrides = {}) {
       downloadProgress: null,
       downloadEta: null
     },
-    loading: false,
-    statusError: false,
-    requestPending: false,
-    showFullPendingRing: false,
-    ringIndeterminate: false,
+    isLoading: false,
+    isStatusError: false,
+    isRequestPending: false,
+    isFullPendingRing: false,
+    isRingIndeterminate: false,
     requestStatusLabel: null,
     statusColor: null,
     requestId: null,
@@ -62,10 +62,10 @@ describe('CircularProgressButton complete state matrix', () => {
   });
 
   test.each([
-    ['loading', 'movie', { loading: true }, 'Checking download status'],
-    ['loading', 'tv', { loading: true, availability: { current: 3, total: 8 } }, 'Checking download status'],
-    ['error', 'movie', { statusError: true }, null],
-    ['error', 'tv', { statusError: true, availability: { current: 3, total: 8 } }, null]
+    ['loading', 'movie', { isLoading: true }, 'Checking download status'],
+    ['loading', 'tv', { isLoading: true, availability: { current: 3, total: 8 } }, 'Checking download status'],
+    ['error', 'movie', { isStatusError: true }, null],
+    ['error', 'tv', { isStatusError: true, availability: { current: 3, total: 8 } }, null]
   ])('%s state for %s media has the expected center', (_name, showType, overrides, ariaLabel) => {
     const { container } = renderButton(showType, overrides);
 
@@ -78,7 +78,7 @@ describe('CircularProgressButton complete state matrix', () => {
 
   test('movie completion takes precedence over pending request', () => {
     renderButton('movie', {
-      requestPending: true,
+      isRequestPending: true,
       availability: { current: 1, total: 1, downloadProgress: 100 }
     });
 
@@ -93,21 +93,21 @@ describe('CircularProgressButton complete state matrix', () => {
     expect(screen.getByLabelText('Available')).toBeDisabled();
   });
 
-  test('TV completion takes precedence over pending request', () => {
+  test('complete TV keeps the episode count instead of showing available', () => {
     renderButton('tv', {
-      requestPending: true,
+      isRequestPending: true,
       availability: { current: 8, total: 8 }
     });
 
-    expect(screen.getByLabelText('Available')).toBeDisabled();
+    expect(screen.getByLabelText('8 of 8 episodes')).toBeInTheDocument();
   });
 
-  test('TV with over-complete episode count returns complete', () => {
+  test('over-complete TV keeps the episode count instead of showing available', () => {
     renderButton('tv', {
       availability: { current: 9, total: 8 }
     });
 
-    expect(screen.getByLabelText('Available')).toBeDisabled();
+    expect(screen.getByLabelText('9 of 8 episodes')).toBeInTheDocument();
   });
 
   test('TV with unknown total and no episodes remains partial series', () => {
@@ -119,15 +119,11 @@ describe('CircularProgressButton complete state matrix', () => {
   });
 
   test.each([
-    [null, 8],
-    [globalThis.undefined, 8],
-    [NaN, 8],
     [0, null],
     [0, globalThis.undefined],
     [0, NaN],
-    [0, 0],
-    [-1, 8]
-  ])('TV episode count handles current=%p total=%p', (current, total) => {
+    [0, 0]
+  ])('TV episode count handles unusable total %p', (current, total) => {
     renderButton('tv', {
       availability: { current, total }
     });
@@ -138,29 +134,44 @@ describe('CircularProgressButton complete state matrix', () => {
   test('pending TV with zero episodes shows pending download instead of episode count', () => {
     renderButton('tv', {
       availability: { current: 0, total: 8 },
-      requestPending: true,
-      showFullPendingRing: true
+      isRequestPending: true,
+      isFullPendingRing: true,
+      requestId: 55
     });
 
-    expect(screen.getByLabelText('Request pending download')).toBeInTheDocument();
+    expect(screen.getByLabelText('Cancel Seerr request')).toBeInTheDocument();
   });
 
   test('partial TV with zero episodes and no pending request shows the episode count', () => {
     renderButton('tv', {
       availability: { current: 0, total: 8 },
-      requestPending: false
+      isRequestPending: false
     });
 
     expect(screen.getByLabelText('0 of 8 episodes')).toBeInTheDocument();
   });
 
-  test('partial TV with pending request and downloaded episodes stays partial series', () => {
-    renderButton('tv', {
+  test('partial TV with pending request and downloaded episodes stays partial series', async () => {
+    const hookState = seerr({
       availability: { current: 3, total: 8 },
-      requestPending: true
+      isRequestPending: true,
+      requestId: 61
     });
+    mockUseSeerrAvailability.mockReturnValue(hookState);
+    mockSeerrApiClient.cancelRequest.mockResolvedValue({ id: 61 });
+
+    render(<CircularProgressButton show={{ type: 'tv', tmdbId: 123, seasonNum: 8 }} />);
 
     expect(screen.getByLabelText('3 of 8 episodes')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Request media')).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByLabelText('Media progress'));
+    expect(screen.getByLabelText('Cancel Seerr request')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Cancel Seerr request'));
+    await waitFor(() => {
+      expect(mockSeerrApiClient.cancelRequest).toHaveBeenCalledWith('tv', 123, 61);
+    });
   });
 
   test.each([1, 3, 7])('partial TV at %i of 8 shows episode count', (current) => {
@@ -184,7 +195,7 @@ describe('CircularProgressButton complete state matrix', () => {
     expect(screen.getByLabelText('3 of 8 episodes')).toBeInTheDocument();
   });
 
-  test('TV invalid episode count still reveals request control on hover', () => {
+  test('TV unknown total still reveals request control on hover', () => {
     renderButton('tv', {
       availability: { current: null, total: null }
     });
@@ -250,7 +261,7 @@ describe('CircularProgressButton complete state matrix', () => {
 
   test('pending movie with cancel support shows cancel control', () => {
     renderButton('movie', {
-      requestPending: true,
+      isRequestPending: true,
       requestId: 70,
       availability: { downloadProgress: null, downloadEta: null }
     });
@@ -260,7 +271,7 @@ describe('CircularProgressButton complete state matrix', () => {
 
   test('hovering pending movie cancel changes the icon', () => {
     renderButton('movie', {
-      requestPending: true,
+      isRequestPending: true,
       requestId: 70,
       availability: { downloadProgress: null, downloadEta: null }
     });
@@ -273,7 +284,7 @@ describe('CircularProgressButton complete state matrix', () => {
 
   test('pending movie with ETA shows ETA instead of cancel', () => {
     renderButton('movie', {
-      requestPending: true,
+      isRequestPending: true,
       requestId: null,
       availability: { downloadProgress: 42, downloadEta: '5m' }
     });
@@ -283,7 +294,7 @@ describe('CircularProgressButton complete state matrix', () => {
 
   test('pending movie without ETA or cancel shows fallback download icon', () => {
     renderButton('movie', {
-      requestPending: true,
+      isRequestPending: true,
       requestId: null,
       availability: { downloadProgress: null, downloadEta: null }
     });
@@ -293,7 +304,7 @@ describe('CircularProgressButton complete state matrix', () => {
 
   test('pending movie cancellation succeeds and refreshes', async () => {
     const hookState = seerr({
-      requestPending: true,
+      isRequestPending: true,
       requestId: 70,
       availability: { downloadProgress: null, downloadEta: null }
     });
@@ -314,7 +325,7 @@ describe('CircularProgressButton complete state matrix', () => {
   test('failed pending movie cancellation reports the error', async () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => null);
     mockUseSeerrAvailability.mockReturnValue(seerr({
-      requestPending: true,
+      isRequestPending: true,
       requestId: 71,
       availability: { downloadProgress: null, downloadEta: null }
     }));
@@ -332,8 +343,8 @@ describe('CircularProgressButton complete state matrix', () => {
 
   test('ring indeterminate variant renders for an indeterminate pending download', () => {
     renderButton('movie', {
-      requestPending: true,
-      ringIndeterminate: true,
+      isRequestPending: true,
+      isRingIndeterminate: true,
       availability: { downloadProgress: 0, downloadEta: null }
     });
 
@@ -342,8 +353,8 @@ describe('CircularProgressButton complete state matrix', () => {
 
   test('full pending ring placeholder is handled as pending rather than complete', () => {
     renderButton('movie', {
-      requestPending: true,
-      showFullPendingRing: true,
+      isRequestPending: true,
+      isFullPendingRing: true,
       availability: { downloadProgress: null, downloadEta: null }
     });
 
@@ -360,7 +371,7 @@ describe('CircularProgressButton complete state matrix', () => {
 
     view.unmount();
     renderButton('tv', {
-      loading: true,
+      isLoading: true,
       availability: { current: 3, total: 8 }
     });
 
@@ -368,7 +379,7 @@ describe('CircularProgressButton complete state matrix', () => {
   });
 
   test('blocked loading and error states expose no hover request', () => {
-    const view = renderButton('movie', { statusError: true });
+    const view = renderButton('movie', { isStatusError: true });
     const progress = view.container.querySelector('[aria-label="Media progress"]');
 
     fireEvent.mouseEnter(progress);

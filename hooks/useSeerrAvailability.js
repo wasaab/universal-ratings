@@ -3,14 +3,15 @@ import { seerrApiClient } from '../src/client';
 import { ShowType } from '../src/model';
 import featureFlags from '../src/util/featureFlags';
 
-function isRequestPending(requestStatus) {
+function isActiveRequestStatus(requestStatus) {
   return requestStatus === 1 || requestStatus === 2;
 }
 
 function getRequestStatusLabel(requestStatus) {
-  if (isRequestPending(requestStatus)) {
+  if (isActiveRequestStatus(requestStatus)) {
     return 'Request accepted. A new request is available if this one is denied.';
   }
+
   if (requestStatus === 3) { return 'Request denied. Click to request again.'; }
 
   return null;
@@ -42,7 +43,9 @@ const PENDING_REQUEST_INDETERMINATE_MS = 5 * 60 * 1000;
 
 function getAvailabilityLabel(availability) {
   if (isMediaAvailable(availability)) { return 'Available in your library.'; }
+
   if (isDownloadComplete(availability)) { return 'Download complete.'; }
+
   if (isDownloading(availability)) { return 'Download in progress.'; }
 
   return getRequestStatusLabel(availability.requestStatus);
@@ -56,9 +59,11 @@ function getAvailabilityLabel(availability) {
  */
 export default function useSeerrAvailability(show) {
   const [availability, setAvailability] = useState({ current: 0, total: 0 });
-  const [loading, setLoading] = useState(true);
-  const [statusError, setStatusError] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isStatusError, setIsStatusError] = useState(false);
   const scanTriggeredForMedia = useRef(null);
+  const latestRequestId = useRef(0);
+
   const setRequestStatus = useCallback((requestStatus) => {
     setAvailability((currentAvailability) => {
       const nextAvailability = {
@@ -72,16 +77,27 @@ export default function useSeerrAvailability(show) {
         : nextAvailability;
     });
   }, []);
+
   const refresh = useCallback(async () => {
+    const requestId = ++latestRequestId.current;
+    const isCurrentRequest = () => latestRequestId.current === requestId;
+
     try {
       const currentAvailability = await seerrApiClient.getMediaAvailability(show.type, show.tmdbId);
-      setStatusError(false);
+
+      if (!isCurrentRequest()) { return; }
+
+      setIsStatusError(false);
+
       const mediaKey = `${show.type}:${show.tmdbId}`;
       if (featureFlags.autoArrScanOnDownloadComplete
         && currentAvailability.downloadProgress >= 100
         && scanTriggeredForMedia.current !== mediaKey) {
         scanTriggeredForMedia.current = mediaKey;
         seerrApiClient.triggerArrScan(show.type).catch((error) => {
+          if (scanTriggeredForMedia.current === mediaKey) {
+            scanTriggeredForMedia.current = null;
+          }
           console.error('Unable to trigger Seerr Arr scan after download completion.', error);
         });
       } else if (currentAvailability.downloadProgress < 100) {
@@ -93,8 +109,7 @@ export default function useSeerrAvailability(show) {
           ...currentAvailability,
           requestStatus: typeof currentAvailability.requestStatus === 'undefined'
             ? previousAvailability.requestStatus
-            : currentAvailability.requestStatus,
-          ...(currentAvailability.requestStatus === null ? { downloadProgress: null, downloadEta: null } : {})
+            : currentAvailability.requestStatus
         };
 
         return isAvailabilityEqual(previousAvailability, nextAvailability)
@@ -102,31 +117,41 @@ export default function useSeerrAvailability(show) {
           : nextAvailability;
       });
     } catch (error) {
-      setStatusError(true);
+      if (!isCurrentRequest()) { return; }
+
+      setIsStatusError(true);
       console.error('Unable to retrieve Seerr media availability.', error);
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) {
+        setIsLoading(false);
+      }
     }
-  }, [show.type, show.tmdbId]);
-  const requestPending = isRequestPending(availability.requestStatus);
+  }, [show.type, show.tmdbId, show.seasonNum]);
+
+  const isRequestPending = isActiveRequestStatus(availability.requestStatus);
   const isDownloadActive = isDownloading(availability);
 
   useEffect(() => {
-    setLoading(true);
-    setStatusError(false);
+    setIsLoading(true);
+    setIsStatusError(false);
+
     setAvailability({
       current: 0,
       total: show.type === ShowType.TV ? show.seasonNum || 0 : 1
     });
     refresh();
-  }, [refresh, show.seasonNum, show.type]);
+
+    return () => {
+      latestRequestId.current += 1;
+    };
+  }, [refresh]);
 
   useEffect(() => {
-    const intervalMs = isDownloadActive || requestPending ? 5000 : 30000;
+    const intervalMs = isDownloadActive || isRequestPending ? 5000 : 30000;
     const intervalId = setInterval(refresh, intervalMs);
 
     return () => clearInterval(intervalId);
-  }, [isDownloadActive, refresh, requestPending]);
+  }, [isDownloadActive, refresh, isRequestPending]);
 
   const requestCreatedAt = availability.requestCreatedAt
     ? new Date(availability.requestCreatedAt).getTime()
@@ -136,33 +161,27 @@ export default function useSeerrAvailability(show) {
     && Date.now() - requestCreatedAt < PENDING_REQUEST_INDETERMINATE_MS;
   const { downloadProgress } = availability;
   const downloadHasStarted = typeof downloadProgress === 'number' && downloadProgress > 0;
-  const waitingForDownloadStart = requestPending
-    && !downloadHasStarted
-    && requestIsRecent;
-  const showFullPendingRing = requestPending
+  const isFullPendingRing = isRequestPending
     && !downloadHasStarted
     && !requestIsRecent;
-  const ringIndeterminate = waitingForDownloadStart
-    || (requestPending
-      && downloadProgress === 0
-      && Boolean(availability.downloadEta)
-      && requestIsRecent);
-  const hasRequest = availability.requestStatus !== null
+  const isRingIndeterminate = isRequestPending
+    && !downloadHasStarted
+    && requestIsRecent;
+  const isRequestPresent = availability.requestStatus !== null
     && typeof availability.requestStatus !== 'undefined';
 
   return {
     availability,
-    loading,
-    statusError,
+    isLoading,
+    isStatusError,
     refresh,
     setRequestStatus,
-    requestPending: isRequestPending(availability.requestStatus),
-    waitingForDownloadStart,
-    showFullPendingRing,
-    ringIndeterminate,
+    isRequestPending,
+    isFullPendingRing,
+    isRingIndeterminate,
     requestId: availability.requestId,
     requestStatusLabel: getAvailabilityLabel(availability),
-    statusColor: hasRequest && (isRequestPending(availability.requestStatus) || isDownloading(availability))
+    statusColor: isRequestPresent && (isRequestPending || isDownloading(availability))
       && !isMediaAvailable(availability)
       && !isDownloadComplete(availability)
       ? '#ffc107'

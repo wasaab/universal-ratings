@@ -59,6 +59,7 @@ async function findServerAndProfile(client, service) {
   const servers = getServers(settings, service);
   const matches = await Promise.all(servers.map(async (server) => {
     const serverId = server.id ?? server.serverId;
+
     if (typeof serverId === 'undefined' || serverId === null) { return null; }
 
     try {
@@ -124,6 +125,41 @@ async function requestMedia(mediaType, mediaId) {
   return data;
 }
 
+function isMovieAvailable(mediaInfo) {
+  return mediaInfo.status === 5 || mediaInfo.status4k === 5;
+}
+
+function normalizeEpisodeCount(value) {
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}
+
+function getTvEpisodeCounts(seasons, tmdbSeasons, is4k) {
+  const normalizedSeasons = seasons.filter(({ seasonNumber }) => seasonNumber > 0);
+  const normalizedTmdbSeasons = tmdbSeasons.filter((season) => (
+    (season.seasonNumber ?? season.season_number) > 0
+  ));
+
+  const total = normalizedTmdbSeasons.reduce((count, season) => (
+    count + normalizeEpisodeCount(
+      season.episodeCount ?? season.episode_count
+    )
+  ), 0);
+
+  const current = normalizedSeasons.reduce((count, season) => {
+    if ((is4k ? season.status4k : season.status) !== 5) { return count; }
+
+    const tmdbSeason = normalizedTmdbSeasons.find((item) => (
+      (item.seasonNumber ?? item.season_number) === season.seasonNumber
+    ));
+
+    return count + normalizeEpisodeCount(
+      tmdbSeason?.episodeCount ?? tmdbSeason?.episode_count
+    );
+  }, 0);
+
+  return { current: normalizeEpisodeCount(current), total: normalizeEpisodeCount(total) };
+}
+
 /**
  * Gets the current Seerr availability for a movie or TV show.
  *
@@ -149,37 +185,16 @@ async function getMediaAvailability(mediaType, mediaId) {
   const downloadEta = downloadProgress >= 100 ? null : getDownloadEta(downloadItems);
 
   if (mediaType === 'movie') {
-    const isAvailable = mediaInfo.status === 5 || mediaInfo.status4k === 5;
+    const isAvailable = isMovieAvailable(mediaInfo);
 
     return { current: Number(isAvailable), total: 1, requestStatus, requestId, requestCreatedAt, downloadProgress, downloadEta };
   }
 
-  const seasons = (mediaInfo.seasons ?? []).filter(({ seasonNumber }) => seasonNumber > 0);
-  const tmdbSeasons = (data.seasons ?? []).filter((season) => (
-    (season.seasonNumber ?? season.season_number) > 0
-  ));
-  const total = tmdbSeasons.reduce((episodeCount, tmdbSeason) => {
-    const number = tmdbSeason.seasonNumber ?? tmdbSeason.season_number;
-    const mediaSeason = seasons.find(({ seasonNumber }) => seasonNumber === number);
-
-    return episodeCount + (mediaSeason?.totalEpisodes ?? tmdbSeason.episodeCount ?? tmdbSeason.episode_count ?? 0);
-  }, 0);
-  const current = seasons.reduce((episodeCount, season) => {
-    const seasonEpisodes = server.is4k ? season.episodes4k : season.episodes;
-    const seasonStatus = server.is4k ? season.status4k : season.status;
-    const tmdbSeason = tmdbSeasons.find((item) => (
-      (item.seasonNumber ?? item.season_number) === season.seasonNumber
-    ));
-    let downloadedEpisodes = seasonEpisodes;
-
-    if (typeof downloadedEpisodes !== 'number') {
-      downloadedEpisodes = seasonStatus === 5
-        ? season.totalEpisodes ?? tmdbSeason?.episodeCount ?? tmdbSeason?.episode_count ?? 0
-        : 0;
-    }
-
-    return episodeCount + downloadedEpisodes;
-  }, 0);
+  const { current, total } = getTvEpisodeCounts(
+    mediaInfo.seasons ?? [],
+    data.seasons ?? [],
+    Boolean(server.is4k)
+  );
 
   return { current, total, requestStatus, requestId, requestCreatedAt, downloadProgress, downloadEta };
 }
@@ -216,6 +231,7 @@ async function cancelRequest(mediaType, mediaId, requestId) {
     }
 
     const downloadItems = request.is4k ? data.mediaInfo?.downloadStatus4k : data.mediaInfo?.downloadStatus;
+
     await cancelRadarrDownloads(server, downloadItems ?? []);
   }
 
@@ -233,6 +249,7 @@ async function cancelRequest(mediaType, mediaId, requestId) {
  */
 async function cancelRadarrDownloads(server, downloadItems) {
   const downloadIds = [...new Set(downloadItems.map(({ downloadId }) => downloadId).filter(Boolean))];
+
   if (!downloadIds.length) { return; }
 
   const appReachableUrl = process.env.SEERR_RADARR_URL?.trim().replace(/\/+$/, '');
@@ -284,15 +301,16 @@ async function triggerArrScan(mediaType) {
   const job = jobs.find(({ id }) => id === jobId);
 
   if (!job) { throw new Error(`Seerr does not have the ${jobId} job.`); }
+
   if (job.running) { return { started: false, running: true, jobId }; }
 
   const now = Date.now();
   if (now - lastArrScanAttemptAt[jobId] < ARR_SCAN_COOLDOWN_MS) {
     return { started: false, running: false, cooldown: true, jobId };
   }
-  lastArrScanAttemptAt[jobId] = now;
 
   await client.post(`/settings/jobs/${jobId}/run`);
+  lastArrScanAttemptAt[jobId] = now;
 
   return { started: true, running: true, jobId };
 }
@@ -362,4 +380,13 @@ function parseTimeLeft(timeLeft) {
 }
 
 /** Server-side Seerr request and availability functions. */
-module.exports = { cancelRequest, getMediaAvailability, requestMedia, triggerArrScan };
+
+module.exports = {
+  cancelRequest,
+  getMediaAvailability,
+  getTvEpisodeCounts,
+  isMovieAvailable,
+  normalizeEpisodeCount,
+  requestMedia,
+  triggerArrScan
+};

@@ -50,4 +50,4 @@ async function verifyAccessToken(token) {
   }
 }
 
-module.exports = { getBearerAccessToken, verifyAccessToken, verifyRequestAccess };
+module.exports = { verifyRequestAccess };
